@@ -246,7 +246,7 @@ Each spike is a script in `scripts/spikes/` plus a result file in `docs/spikes/`
 - Consumes: Tasks 2, 4, 5.
 - Produces: `BATCH_VERSION = 1`; `buildQuestionBatch(step: Step, nextStep: Step | null): Record<string, DecisionQuestion>`; `verifyFrame(deps: { decisions: DecisionsClient; now: () => number }, args: { spec: ProcedureSpec; stepId: string; seq: number; frameB64: string; referenceB64: string | null }): Promise<Verdict>`; `DecisionsClient = { create(request): Promise<{ answers: Record<string, { type: string; noul?: number }> }> }`.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - For a middle step with one mistake, batch keys are exactly `done`, `m1`, `next_done`, `in_view`.
   - The last step's batch has no `next_done`.
   - Every question ends with "Judge only the LEARNER photo." except `in_view`, whose text matches 04.
@@ -254,7 +254,7 @@ Each spike is a script in `scripts/spikes/` plus a result file in `docs/spikes/`
   - When the fake client throws an error whose body has `code: "image_safety"`, the verdict has `blocked: true` and zero probabilities.
   - With `referenceB64: null` the input has one image block; otherwise two, the reference first at `low`.
   - The route returns 404 for an unknown session, 413 for a frame over 48,000 bytes, and 429 when `verify:all` is over its limit.
-- [ ] **Step 2–5:** Run to fail, implement, run to pass, commit.
+- [x] **Step 2–5:** Run to fail, implement, run to pass, commit.
 
 ### Task 7: Session routes
 

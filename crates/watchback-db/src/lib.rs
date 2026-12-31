@@ -9,6 +9,7 @@ pub mod quota;
 use std::collections::{BTreeMap, HashSet};
 use std::io;
 use std::path::Path;
+use std::sync::Arc;
 
 pub use rustydb;
 use rustydb::{Column, Db, ErrorCode, Type};
@@ -262,17 +263,23 @@ impl WatchbackDb {
 /// Real temporary RustyDB directory that cleans up on drop (used in unit and integration tests).
 pub struct TempWatchbackDb {
     _dir: TempDir,
-    db: WatchbackDb,
+    db: Arc<WatchbackDb>,
 }
 
 impl TempWatchbackDb {
     pub fn new() -> DbResult<Self> {
         let dir = TempDir::new()?;
-        let db = WatchbackDb::open_or_create(dir.path().join("watchback.db"))?;
+        let db = Arc::new(WatchbackDb::open_or_create(
+            dir.path().join("watchback.db"),
+        )?);
         Ok(Self { _dir: dir, db })
     }
 
     pub fn db(&self) -> &WatchbackDb {
         &self.db
+    }
+
+    pub fn shared_db(&self) -> Arc<WatchbackDb> {
+        Arc::clone(&self.db)
     }
 }
