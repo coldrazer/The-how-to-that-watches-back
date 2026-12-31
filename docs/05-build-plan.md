@@ -142,7 +142,7 @@ Each spike is a script in `scripts/spikes/` plus a result file in `docs/spikes/`
 **Interfaces:**
 - Produces: Serde structs and enums for every shape in 03; `procedure_draft_json_schema()`, `check_json_schema()` (JSON Schema objects for Gemini); `normalize_draft(draft: ProcedureDraft, video_seconds: f64) -> Result<ProcedureSpec, DraftRejected>`; `parse_mark(mark: &str) -> Result<f64, MarkError>`.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - `parseMark("01:05")` is `65`; `parseMark("0:07")` is `7`; `parseMark("abc")` throws.
   - `normalizeDraft` assigns step ids `s1`, `s2`… and mistake ids `m1`, `m2`.
   - Steps given out of order come back sorted by `clip.start_s`.
@@ -151,10 +151,10 @@ Each spike is a script in `scripts/spikes/` plus a result file in `docs/spikes/`
   - A 300-character question is cut to 200.
   - `estimated_seconds` equals the sum of `expected_seconds`; every step has `verification: "auto"`.
   - A draft with `rejected_reason: "Shows electrical work."` throws `DraftRejected` with that reason.
-- [ ] **Step 2:** Run `pnpm test tests/schema`. Expected: fail, module not found.
-- [ ] **Step 3:** Implement the schemas and `normalizeDraft`.
-- [ ] **Step 4:** Run the tests. Expected: pass.
-- [ ] **Step 5:** Commit.
+- [x] **Step 2:** Run `pnpm test tests/schema`. Expected: fail, module not found.
+- [x] **Step 3:** Implement the schemas and `normalizeDraft`.
+- [x] **Step 4:** Run the tests. Expected: pass.
+- [x] **Step 5:** Commit.
 
 ### Task 3: Step engine (`crates/watchback-core`)
 
