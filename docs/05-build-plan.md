@@ -204,7 +204,7 @@ Each spike is a script in `scripts/spikes/` plus a result file in `docs/spikes/`
 **Interfaces:**
 - Produces: `WatchbackDb::open_or_create(path)` creating all 5 RustyDB tables from 03; `WatchbackDb::open_temp()` for real-DB unit tests; queries `insert_procedure`, `get_procedure_by_id`, `get_procedure_by_slug`, `update_procedure`, `insert_session`, `get_session`, `finish_session`, `append_events(session_id, events) -> usize`, `list_events(session_id)`, `get_tts_cache`, `put_tts_cache`; `build_record(spec, session, events) -> RecordView`; `new_procedure_id()`, `new_session_id()`, `slug_for(title)`, `hash_ip(ip, salt)`.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - `appendEvents` with the same `seq` twice stores one row and returns the count of new rows.
   - `buildRecord` shows a step `verified` with `frame_saved: true` when its `step_finished` has an `evidence_url`.
   - `step_finished` with outcome `verified` and `evidence_url: null` gives `frame_saved: false`.
@@ -212,10 +212,10 @@ Each spike is a script in `scripts/spikes/` plus a result file in `docs/spikes/`
   - A step with no `step_finished` event is `skipped`.
   - `verified_count` counts `verified` and `inferred`.
   - `mistake_flagged` events appear under their step's `corrections` in time order.
-- [ ] **Step 2:** Run. Expected: fail.
-- [ ] **Step 3:** Implement the schema, generate the migration with `pnpm db:generate`, implement queries and `buildRecord`.
-- [ ] **Step 4:** Run the tests; then `pnpm db:migrate` against the Neon database. Expected: tests pass, tables exist.
-- [ ] **Step 5:** Commit.
+- [x] **Step 2:** Run. Expected: fail.
+- [x] **Step 3:** Implement the schema, generate the migration with `pnpm db:generate`, implement queries and `buildRecord`.
+- [x] **Step 4:** Run the tests; then `pnpm db:migrate` against the Neon database. Expected: tests pass, tables exist.
+- [x] **Step 5:** Commit.
 
 ### Task 5: Quota guard (`crates/watchback-db`)
 
@@ -226,7 +226,7 @@ Each spike is a script in `scripts/spikes/` plus a result file in `docs/spikes/`
 **Interfaces:**
 - Produces: `Limits` (the table in 02, each overridable by `LIMIT_*`); `check_and_count(db, bucket, limit, window, now, amount) -> QuotaCheck`; `pick_voice_kind(db, want, ip_hash, flags, limits, now) -> VoiceKind`; `count_live_minutes(db, minutes, now)`.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - The tenth call in an hour for a limit of 10 is `ok: true`; the eleventh is `ok: false`.
   - A call in the next hour is `ok: true`.
   - A day window uses the Pacific-time day.
@@ -234,7 +234,7 @@ Each spike is a script in `scripts/spikes/` plus a result file in `docs/spikes/`
   - It returns `clips` once `live_minutes:all` has reached 180 for the day.
   - It returns `clips` for the fifth live session from one IP in an hour.
   - It returns `live` when `want` is `duplex` and `DUPLEX_ENABLED` is not `"true"`.
-- [ ] **Step 2–5:** Run to fail, implement with one atomic upsert per count, run to pass, commit.
+- [x] **Step 2–5:** Run to fail, implement with one atomic upsert per count, run to pass, commit.
 
 ### Task 6: Verify
 
