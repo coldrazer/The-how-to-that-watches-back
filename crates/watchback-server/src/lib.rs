@@ -113,6 +113,20 @@ impl AppState {
 pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(routes::health::health))
+        .route("/api/sessions", post(routes::sessions::create_session))
+        .route("/api/sessions/{id}", get(routes::sessions::get_session_record))
         .route("/api/sessions/{id}/verify", post(routes::sessions::verify))
+        .route(
+            "/api/sessions/{id}/evidence",
+            post(routes::sessions::upload_evidence),
+        )
+        .route(
+            "/api/sessions/{id}/events",
+            post(routes::sessions::post_events),
+        )
+        .route(
+            "/api/sessions/{id}/finish",
+            post(routes::sessions::finish_session),
+        )
         .with_state(state)
 }

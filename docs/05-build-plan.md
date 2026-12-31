@@ -266,7 +266,7 @@ Each spike is a script in `scripts/spikes/` plus a result file in `docs/spikes/`
 - Consumes: Tasks 4, 5; from Task 15 later, `createLiveSession`.
 - Produces: the five routes with the payloads in 03; `putImage(path: string, bytes: Buffer): Promise<string>` and `putAudio(path, bytes)` in `blob.ts`, taking the store as an injectable dependency.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - Creating a session for an unpublished procedure returns 404.
   - With live disabled, the response has `voice.kind: "clips"` and null `interaction_id` and `auth_token`.
   - The eleventh session from one IP in an hour returns 429.
@@ -274,7 +274,7 @@ Each spike is a script in `scripts/spikes/` plus a result file in `docs/spikes/`
   - Evidence is stored at `sessions/{id}/evidence/{frame_seq}.jpg` and its URL returned.
   - Finish sets `status`, `ended_at` and `duration_ms`, and a second finish does not change them.
   - `GET` returns a `RecordView` built by `buildRecord`.
-- [ ] **Step 2–5:** Run to fail, implement, run to pass, commit.
+- [x] **Step 2–5:** Run to fail, implement, run to pass, commit.
 
 ### Task 8: Media source and verifier loop
 
