@@ -13,11 +13,12 @@ flowchart LR
     VC[Voice channel]
     UI[Session screen]
   end
-  subgraph Server["Next.js routes on Vercel"]
+  subgraph Server["Rust Axum server (Fly.io / Railway)"]
     VR[/verify/]
     SR[/sessions, events, evidence/]
     PR[/procedures, analyze, calibrate/]
     Q[Quota guard]
+    DB[(Embedded RustyDB<br/>persistent volume)]
   end
   subgraph Gemini
     D2[gemini-decision-2]
@@ -25,8 +26,7 @@ flowchart LR
     L1[gemini-live-1]
     TTS[gemini-3.8-flash-tts]
   end
-  DB[(Postgres)]
-  BL[(Blob store)]
+  BL[(Vercel Blob)]
 
   MS -->|frame every 2.5 s| VL --> VR --> D2
   VR -->|verdict| SE
@@ -51,13 +51,13 @@ The browser holds the real-time loop. The server holds the API key, the data, an
 | :--- | :--- | :--- | :--- |
 | Media source | Browser | Give a `MediaStream` and a `grabFrame()` for either the camera or a sample video | `getUserMedia`, a `<video>` element and a canvas |
 | Verifier loop | Browser | Send a frame to `/verify` on a timer and hand the verdict to the engine | Media source |
-| Step engine | Browser (pure TypeScript) | Turn verdicts, button presses and ticks into outcomes and effects | Nothing; it is a reducer |
-| Voice channel | Browser | Speak a voice event; surface the learner's spoken requests | Gemini Live session or stored clips |
-| Session controller | Browser | Wire the four above together, run effects, post events | All of the above |
-| Verify route | Server | Build the question batch, call the Decisions API, return a verdict | Quota guard |
-| Session routes | Server | Create sessions, mint live tokens, store events, evidence and outcomes | Postgres, Blob |
-| Procedure routes | Server | Run the teach pipeline, calibration and publishing | Helium, Decisions, speech, Postgres, Blob |
-| Quota guard | Server | Count usage per IP and per day; decide which voice channel a new session gets | Postgres |
+| Step engine | Rust (`watchback-core`, native + WASM) | Turn verdicts, button presses and ticks into outcomes and effects | Nothing; it is a pure reducer |
+| Voice channel | Browser (TypeScript) | Speak a voice event; surface the learner's spoken requests | Gemini Live WebRTC session or stored clips |
+| Session controller | Browser (TypeScript) | Wire media, verifier loop, step engine and voice together, run effects, post events | All of the above |
+| Verify route | Rust server (`watchback-server`) | Build the question batch, call the Decisions API, return a verdict | Quota guard, `watchback-core` |
+| Session routes | Rust server (`watchback-server`) | Create sessions, mint live tokens, store events, evidence and outcomes | Embedded RustyDB, Vercel Blob |
+| Procedure routes | Rust server (`watchback-server`) | Run the teach pipeline, calibration and publishing | Helium, Decisions, speech, Embedded RustyDB, Vercel Blob |
+| Quota guard | Rust server (`watchback-db`) | Count usage per IP and per day atomically in RustyDB transactions; pick voice channel | Embedded RustyDB |
 
 ## The session loop
 
@@ -100,10 +100,10 @@ sequenceDiagram
 
 ## Step engine
 
-A pure reducer in `src/lib/engine/step-engine.ts`:
+A pure reducer in `crates/watchback-core/src/step_engine.rs` (compiled natively for `cargo test`/eval and to WebAssembly for the browser):
 
-```ts
-function reduce(state: EngineState, event: EngineEvent, ctx: EngineContext): { state: EngineState; effects: EngineEffect[] }
+```rust
+pub fn reduce(state: &EngineState, event: &EngineEvent, ctx: &EngineContext) -> (EngineState, Vec<EngineEffect>)
 ```
 
 `EngineContext` carries the procedure spec and its calibration. Types are in [03-data-schema.md](03-data-schema.md#engine-types). The reducer never reads a clock or the network; every event carries `atMs`.
@@ -127,7 +127,7 @@ function reduce(state: EngineState, event: EngineEvent, ctx: EngineContext): { s
 
 ### Constants
 
-One file, `src/lib/engine/constants.ts`. Spike S1 may change the starred values.
+One file, `crates/watchback-core/src/constants.rs`. Spike S1 may change the starred values.
 
 | Name | Value |
 | :--- | :--- |
@@ -253,58 +253,61 @@ Limits come from environment variables with these defaults. Two switches, `LIVE_
 ## Directory layout
 
 ```
-src/
-  app/                         routes and screens (see the Routes and Screens tables)
-  lib/
-    schema/procedure.ts        Zod types for specs and drafts; draft normalizer
-    schema/session.ts          Zod types for verdicts, events, API payloads
-    engine/step-engine.ts      the reducer
-    engine/constants.ts        every tunable number
-    engine/thresholds.ts       threshold maths used by calibration and the engine
-    gemini/client.ts           server-only SDK instance
-    gemini/capture.ts          video to draft
-    gemini/verify.ts           question batch and verdict
-    gemini/calibrate.ts        calibration and check repair
-    gemini/live.ts             live session creation, system instruction, tools
-    gemini/tts.ts              speech clips
-    db/schema.ts               Drizzle tables
-    db/queries.ts              typed queries
-    quota/limits.ts            the quota guard
-    blob.ts                    Blob helpers
-    ids.ts                     ids, slugs, IP hashing
+Cargo.toml                       Rust workspace (watchback-core, watchback-db, watchback-wasm, watchback-server)
+crates/
+  watchback-core/src/
+    constants.rs                 every tunable number
+    schema.rs                    Serde types for specs, drafts, sessions, verdicts, payloads; normalize_draft
+    thresholds.rs                threshold maths used by calibration and the engine
+    step_engine.rs               pure deterministic reducer
+    record.rs                    pure build_record(spec, session, events)
+    question_batch.rs            Decisions API question batch builder
+  watchback-db/src/
+    lib.rs                       embedded rustydb::Db initialization & schema (5 tables)
+    queries.rs                   typed queries & transactions
+    quota.rs                     atomic RustyDB transaction quota guard
+    ids.rs                       URL-safe ids, slugs, salted SHA-256 IP hashing
+  watchback-wasm/src/            thin wasm32 bridge exposing watchback-core to the browser
+  watchback-server/src/
+    main.rs                      Axum HTTP server (Fly.io / Railway persistent volume)
+    routes/                      all /api/* routes
+    gemini/                      server-only Gemini REST calls (capture, verify, calibrate, live, tts)
+    blob.rs                      Vercel Blob upload helper
+    bin/                         Rust CLI binaries: spikes (s1, s2), eval, seed
+src/                             thin Next.js App Router frontend on Vercel (rewrites /api/* to Rust server)
+  app/                           screens (Home, Procedure, Session, Record, Teach)
   client/
-    media/media-source.ts      camera and sample video
-    verifier/verifier-loop.ts  the timer
-    voice/voice-channel.ts     interface and factory
-    voice/live-channel.ts      gemini-live-1
-    voice/clips-channel.ts     stored clips
-    voice/duplex-channel.ts    experimental
+    media/media-source.ts        camera and sample video
+    verifier/verifier-loop.ts    the timer
+    voice/voice-channel.ts       interface and factory
+    voice/live-channel.ts        gemini-live-1 WebRTC (@google/genai)
+    voice/clips-channel.ts       stored clips
+    voice/duplex-channel.ts      experimental
     session/session-controller.ts   wiring and effects
-  components/                  interface pieces
-scripts/
-  spikes/                      day-one experiments
-  eval/run-eval.ts             offline verifier evaluation
-  seed/builtin.ts              loads the built-in procedures
-public/samples/                sample learner videos
-tests/                         unit and end-to-end tests
+  components/                    interface pieces
+public/samples/                  sample learner videos
+tests/                           Vitest client tests and Playwright end-to-end tests
 ```
 
 ## Test seams
 
-- The step engine is pure, so its rules are covered by unit tests with hand-written verdict sequences.
-- `verifyFrame` takes the Decisions client as a parameter, so tests pass a fake.
-- The verifier loop takes `grabFrame` and `postVerify` as parameters.
-- `scripts/eval/run-eval.ts` replays labelled frames through the real Decisions API and reports per-step detection rate, false alarms and delay. It is how thresholds are tuned and it feeds the README.
+- The step engine, schema normalizer, thresholds, and `build_record` are pure Rust in `watchback-core`, covered by `cargo test` with deterministic verdict sequences.
+- `watchback-db` tests run against real temporary `RustyDB` directories on disk—no database mocks required.
+- Gemini server modules take trait clients so `watchback-server` tests pass fakes with zero network calls.
+- The browser verifier loop takes `grabFrame` and `postVerify` as parameters for Vitest fake-timer tests.
+- `cargo run --bin eval` replays labelled frames through the real Decisions API and reports per-step detection rate, false alarms and delay.
 
 ## Environments
 
 | Variable | Purpose |
 | :--- | :--- |
-| `GEMINI_API_KEY` | Server key for all Gemini calls |
-| `DATABASE_URL` | Postgres connection |
-| `BLOB_READ_WRITE_TOKEN` | Blob store access |
+| `GEMINI_API_KEY` | Server key for all Gemini calls (Rust server) |
+| `RUSTYDB_PATH` | Persistent directory path for embedded RustyDB (e.g. `/data/watchback.db`) |
+| `BLOB_READ_WRITE_TOKEN` | Vercel Blob store access |
 | `IP_HASH_SALT` | Salt for IP hashing |
+| `WATCHBACK_API_URL` | Base URL of the Rust Axum server (used by Next.js `/api/*` rewrite on Vercel) |
+| `PORT` | Listen port for the Rust Axum server (default `8080`) |
 | `LIVE_ENABLED`, `DUPLEX_ENABLED`, `TEACH_ENABLED` | Feature switches |
 | `LIMIT_*` | Overrides for the quota table |
 
-Local development uses `.env.local`, which stays out of git. Preview and production values live in Vercel.
+Local development uses `.env.local`, which stays out of git. Preview and production values live in Vercel (frontend) and Fly.io/Railway (Rust server).

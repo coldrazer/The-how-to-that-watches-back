@@ -6,24 +6,24 @@
 
 **Architecture:** The browser runs the real-time loop: a media source feeds frames to a verify route (Gemini Decisions API), a pure step engine turns verdicts into outcomes and voice events, and a voice channel speaks them (Gemini Live 1, or stored clips). The server holds the key, data and usage caps. A teach pipeline turns an uploaded video into a calibrated procedure with Gemini Helium.
 
-**Tech Stack:** Next.js (App Router) and TypeScript on Vercel, Postgres on Neon with Drizzle, Vercel Blob, Zod, `@google/genai`, Vitest with PGlite, Playwright, pnpm, Node 24.
+**Tech Stack:** Rust Cargo workspace (`watchback-core`, `watchback-db` embedding `coldrazer/RustyDB`, `watchback-wasm`, `watchback-server` with Axum on Fly.io/Railway persistent volume) + thin Next.js (App Router) & TypeScript UI on Vercel, Vercel Blob, `@google/genai` (browser Live WebRTC), Vitest, Playwright, pnpm, Node 24, Rust 1.89+.
 
 **Spec:** [00-master-blueprint.md](00-master-blueprint.md), [01-product-spec.md](01-product-spec.md), [02-architecture.md](02-architecture.md), [03-data-schema.md](03-data-schema.md), [04-gemini-integration.md](04-gemini-integration.md). Type and payload names in this plan are defined in 03.
 
 ## Global Constraints
 
-- Node 24, pnpm, TypeScript `strict`.
-- `@google/genai` 3.11.0 or later; `apiVersion: "v1beta"` for Decisions and Live Interactions.
-- Every Gemini call lives in `src/lib/gemini/`. Model ids, voices and prompts are exported constants there.
-- Every tunable number lives in `src/lib/engine/constants.ts` with the values in 02.
+- Node 24, pnpm, TypeScript `strict`, Rust 1.89+ (`#![forbid(unsafe_code)]` in `watchback-core`, `watchback-db`, `watchback-server`).
+- `@google/genai` 3.11.0 or later in browser Live WebRTC; `v1beta` for Decisions and Live Interactions.
+- Every server Gemini call lives in `crates/watchback-server/src/gemini/`. Model ids, voices and prompts are exported constants there.
+- Every tunable number lives in `crates/watchback-core/src/constants.rs` with the values in 02.
 - `snake_case` for anything crossing a boundary; names come from 03.
 - Frames are 640×360 JPEG at quality 0.7 and at most 48,000 bytes.
 - Limits: 12 steps, 2 mistakes per step, 180 s and 100 MB of source video, 8-minute sessions.
 - Product copy says "guide" and never "coach". Outcome labels are exactly those in 01.
 - Captions are always shown. Learner audio and video are never stored.
 - Secrets live in environment variables; `.env.local` is git-ignored.
-- All code is written inside the build window. The README lists every dependency and states that AI coding tools were used.
-- Each task ends with `pnpm test`, `pnpm typecheck` and `pnpm lint` passing.
+- All Watchback code is written inside the build window. The README lists every dependency (including `coldrazer/RustyDB` disclosed as a pre-existing Apache-2.0 embedded database library, made public before Jan 10) and states that AI coding tools were used.
+- Each task ends with `cargo test`, `pnpm test`, `pnpm typecheck`, and `pnpm lint` passing.
 
 ## Review Focus
 
@@ -55,8 +55,9 @@ Risk first. Milestone 1 proves the three unproven claims before any product code
 
 - [ ] Create a Google AI Studio project and API key. Add billing so the project is on Tier 1.
 - [x] Create a public GitHub repository for the project.
-- [ ] Create a Vercel project linked to that repository; add a Neon Postgres database and a Blob store from the Vercel dashboard.
-- [ ] Put `GEMINI_API_KEY`, `DATABASE_URL`, `BLOB_READ_WRITE_TOKEN` and a random `IP_HASH_SALT` into Vercel and into a local `.env.local`.
+- [ ] Create a Vercel project linked to that repository (with Vercel Blob) and a Fly.io or Railway app with a persistent volume for `watchback-server` + embedded RustyDB.
+- [ ] Put `GEMINI_API_KEY`, `RUSTYDB_PATH`, `BLOB_READ_WRITE_TOKEN`, and a random `IP_HASH_SALT` into the Rust server host + local `.env.local`, and `WATCHBACK_API_URL` into Vercel.
+- [ ] Make `coldrazer/RustyDB` public before Jan 10 submission and disclose it in the README.
 - [ ] Verify the key: the Decisions quickstart request from 04 returns HTTP 200 with an `answers` object.
 
 ### Task 1: Scaffold and first deploy
@@ -132,14 +133,14 @@ Each spike is a script in `scripts/spikes/` plus a result file in `docs/spikes/`
 
 ## M2: Core loop
 
-### Task 2: Schemas
+### Task 2: Schemas (`crates/watchback-core`)
 
 **Files:**
-- Create: `src/lib/schema/procedure.ts`, `src/lib/schema/session.ts`
-- Test: `tests/schema/procedure.test.ts`
+- Create: `crates/watchback-core/src/schema.rs`
+- Test: `crates/watchback-core/tests/schema_tests.rs`
 
 **Interfaces:**
-- Produces: Zod schemas and types for every shape in 03; `procedureDraftJsonSchema`, `checkJsonSchema` (JSON Schema objects for Gemini); `normalizeDraft(draft: ProcedureDraft, videoSeconds: number): ProcedureSpec`; `class DraftRejected extends Error { reason: string }`; `parseMark(mark: string): number`.
+- Produces: Serde structs and enums for every shape in 03; `procedure_draft_json_schema()`, `check_json_schema()` (JSON Schema objects for Gemini); `normalize_draft(draft: ProcedureDraft, video_seconds: f64) -> Result<ProcedureSpec, DraftRejected>`; `parse_mark(mark: &str) -> Result<f64, MarkError>`.
 
 - [ ] **Step 1: Write failing tests**
   - `parseMark("01:05")` is `65`; `parseMark("0:07")` is `7`; `parseMark("abc")` throws.
@@ -155,15 +156,15 @@ Each spike is a script in `scripts/spikes/` plus a result file in `docs/spikes/`
 - [ ] **Step 4:** Run the tests. Expected: pass.
 - [ ] **Step 5:** Commit.
 
-### Task 3: Step engine
+### Task 3: Step engine (`crates/watchback-core`)
 
 **Files:**
-- Create: `src/lib/engine/constants.ts`, `src/lib/engine/thresholds.ts`, `src/lib/engine/step-engine.ts`
-- Test: `tests/engine/step-engine.test.ts`, `tests/engine/thresholds.test.ts`
+- Create: `crates/watchback-core/src/constants.rs`, `crates/watchback-core/src/thresholds.rs`, `crates/watchback-core/src/step_engine.rs`
+- Test: `crates/watchback-core/tests/step_engine_tests.rs`, `crates/watchback-core/tests/thresholds_tests.rs`
 
 **Interfaces:**
 - Consumes: types from Task 2.
-- Produces: every constant in 02; `initialState(): EngineState`; `reduce(state, event, ctx): { state: EngineState; effects: EngineEffect[] }`; `thresholdFor(ctx: EngineContext, stepId: string, mistakeId?: string): number`; `computeThreshold(pPos: number, pNeg: number): { threshold: number; separation: number; weak: boolean }`; `mistakeThreshold(pOnCorrect: number): number`; `voiceEventFor(kind, ctx, stepIndex, extra?): VoiceEvent` implementing the table in 03.
+- Produces: every constant in 02; `initial_state() -> EngineState`; `reduce(state, event, ctx) -> (EngineState, Vec<EngineEffect>)`; `threshold_for(ctx, step_id, mistake_id) -> f64`; `compute_threshold(p_pos, p_neg)`; `mistake_threshold(p_on_correct)`; `voice_event_for(kind, ctx, step_index, extra)` implementing the table in 03.
 
 - [ ] **Step 1: Write failing tests.** Use a three-step fixture spec with one mistake on step 2 and helper `verdict(overrides)`.
   - `computeThreshold(0.9, 0.1)` gives threshold `0.6`, separation `0.8`, `weak: false`.
@@ -194,14 +195,14 @@ Each spike is a script in `scripts/spikes/` plus a result file in `docs/spikes/`
 - [ ] **Step 4:** Run the tests. Expected: pass.
 - [ ] **Step 5:** Commit.
 
-### Task 4: Database, queries and the record
+### Task 4: Database (`watchback-db` + RustyDB), queries and the record
 
 **Files:**
-- Create: `src/lib/db/schema.ts`, `src/lib/db/index.ts`, `src/lib/db/queries.ts`, `src/lib/record.ts`, `src/lib/ids.ts`, `tests/helpers/test-db.ts`
-- Test: `tests/db/queries.test.ts`, `tests/record.test.ts`
+- Create: `crates/watchback-core/src/record.rs`, `crates/watchback-db/src/lib.rs`, `crates/watchback-db/src/queries.rs`, `crates/watchback-db/src/ids.rs`
+- Test: `crates/watchback-core/tests/record_tests.rs`, `crates/watchback-db/tests/queries_tests.rs`
 
 **Interfaces:**
-- Produces: Drizzle tables matching the SQL in 03; `createTestDb()` returning a PGlite-backed database with migrations applied; queries `insertProcedure`, `getProcedureById`, `getProcedureBySlug`, `updateProcedure`, `insertSession`, `getSession`, `finishSession`, `appendEvents(sessionId, events): Promise<number>`, `listEvents(sessionId)`; `buildRecord(spec, session, events): RecordView`; `newProcedureId()`, `newSessionId()`, `slugFor(title)`, `hashIp(ip)`.
+- Produces: `WatchbackDb::open_or_create(path)` creating all 5 RustyDB tables from 03; `WatchbackDb::open_temp()` for real-DB unit tests; queries `insert_procedure`, `get_procedure_by_id`, `get_procedure_by_slug`, `update_procedure`, `insert_session`, `get_session`, `finish_session`, `append_events(session_id, events) -> usize`, `list_events(session_id)`, `get_tts_cache`, `put_tts_cache`; `build_record(spec, session, events) -> RecordView`; `new_procedure_id()`, `new_session_id()`, `slug_for(title)`, `hash_ip(ip, salt)`.
 
 - [ ] **Step 1: Write failing tests**
   - `appendEvents` with the same `seq` twice stores one row and returns the count of new rows.
@@ -216,14 +217,14 @@ Each spike is a script in `scripts/spikes/` plus a result file in `docs/spikes/`
 - [ ] **Step 4:** Run the tests; then `pnpm db:migrate` against the Neon database. Expected: tests pass, tables exist.
 - [ ] **Step 5:** Commit.
 
-### Task 5: Quota guard
+### Task 5: Quota guard (`crates/watchback-db`)
 
 **Files:**
-- Create: `src/lib/quota/limits.ts`
-- Test: `tests/quota/limits.test.ts`
+- Create: `crates/watchback-db/src/quota.rs`
+- Test: `crates/watchback-db/tests/quota_tests.rs`
 
 **Interfaces:**
-- Produces: `LIMITS` (the table in 02, each overridable by `LIMIT_*`); `checkAndCount(db, bucket: string, limit: number, window: "hour" | "day", now: Date, amount = 1): Promise<{ ok: boolean; count: number }>`; `pickVoiceKind(db, args: { want: "live" | "duplex" | "clips"; ipHash: string; now: Date }): Promise<"live" | "duplex" | "clips">`; `countLiveMinutes(db, minutes: number, now: Date): Promise<void>`.
+- Produces: `Limits` (the table in 02, each overridable by `LIMIT_*`); `check_and_count(db, bucket, limit, window, now, amount) -> QuotaCheck`; `pick_voice_kind(db, want, ip_hash, flags, limits, now) -> VoiceKind`; `count_live_minutes(db, minutes, now)`.
 
 - [ ] **Step 1: Write failing tests**
   - The tenth call in an hour for a limit of 10 is `ok: true`; the eleventh is `ok: false`.

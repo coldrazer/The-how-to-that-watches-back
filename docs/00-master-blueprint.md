@@ -76,7 +76,7 @@ Accounts, teams, a procedure library, languages other than English, native apps,
 | D5 | The sample run feeds a bundled video through the real pipeline | Judges without a webcam still see live Gemini calls catch the mistake | My call |
 | D6 | Capture uses `gemini-helium` with structured output and background execution | Free tier, 1M context, native video input | Spike S2 |
 | D7 | Calibrate every check at publish time | Thresholds must be measured, and the docs say to calibrate on the production question batch | My call |
-| D8 | Next.js and TypeScript on Vercel, Postgres on Neon with Drizzle, Vercel Blob, Zod, Vitest, Playwright | Fastest path from this machine; the Vercel connector is already linked | My call |
+| D8 | Rust Cargo workspace (`watchback-core` pure engine/schemas, `watchback-db` embedding `coldrazer/RustyDB`, `watchback-server` Axum API on Fly.io/Railway with a persistent volume) + thin Next.js/TypeScript UI on Vercel with Vercel Blob, Vitest, Playwright | Embeds RustyDB directly in-process with zero DB network hop; Rust owns domain logic, storage, quota guard, and Gemini REST calls; browser stays thin for React UI, camera/canvas, and WebRTC Live voice. `RustyDB` stays private during dev, goes public before Jan 10, and is disclosed in the README as a pre-existing Apache-2.0 library. | Approved |
 | D9 | No accounts; taught procedures are link-only | Removes moderation and auth from a 10-day build | My call |
 | D10 | Paid Tier 1 from day one | Free Live 1 allows 20 requests a day; free-tier content may be used to improve Google's products, paid is not | Needs your OK |
 | D11 | Built-in tasks: paper dart plane and a figure-8 knot in bright cord | Large, high-contrast end states that survive 1 frame per second | Spike S1 |

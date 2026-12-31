@@ -1,0 +1,21 @@
+[package]
+name = "watchback-db"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+chrono.workspace = true
+chrono-tz.workspace = true
+hex.workspace = true
+nanoid.workspace = true
+rustydb.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+watchback-core = { path = "../watchback-core" }
+
+[dev-dependencies]
+tempfile.workspace = true

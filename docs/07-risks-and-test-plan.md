@@ -34,8 +34,8 @@ Never cut: the sample run, the verifier, the record, the usage caps.
 
 | Layer | Tool | Covers | Runs |
 | :--- | :--- | :--- | :--- |
-| Unit | Vitest | Schemas, the step engine, thresholds, record building, voice channels with fakes, the verifier loop with fake timers | Every task |
-| Data | Vitest with PGlite | Queries, quota guard, routes against an in-memory Postgres | Every task |
+| Unit | Cargo test / Vitest | Rust schemas, step engine, thresholds, record building (`watchback-core`), client verifier loop and voice channels with fakes | Every task |
+| Data | Cargo test (temp RustyDB) | Queries, quota guard, Axum routes against real temporary RustyDB directories | Every task |
 | End to end | Playwright | Sample run and failure states with `/verify` stubbed by fixtures | Each milestone |
 | Evaluation | `pnpm eval` | The real Decisions API on labelled footage: detection rate, false passes, delay | After S1, after any check or constant change, before submission |
 | Manual | Checklist below | Real devices, real voice | Each milestone |

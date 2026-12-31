@@ -4,92 +4,41 @@ Every stored shape and every payload. This file is the single source for names: 
 
 ## Conventions
 
-- Anything that crosses a boundary (database, API body, stored JSON, Gemini schema) uses `snake_case`. Function and variable names in TypeScript use `camelCase`.
+- Anything that crosses a boundary (database, API body, stored JSON, Gemini schema) uses `snake_case`. Function and variable names in Rust use `snake_case`; in TypeScript browser code they use `camelCase`.
 - Ids are URL-safe random strings: 10 characters for procedures, 21 for sessions. A session id is unguessable and acts as the key to its own routes.
 - Step ids are `s1`…`s12` in order. Mistake ids are `m1`, `m2` within a step.
 - Times inside a session are integer milliseconds since the session started (`at_ms`). Times inside a video are seconds as numbers.
-- Zod schemas in `src/lib/schema/` are the definitions; TypeScript types and Gemini JSON schemas are derived from them.
+- Rust Serde structs in `crates/watchback-core/src/schema.rs` are the canonical definitions for stored JSON, API payloads, and Gemini JSON schemas.
 
-## Tables
+## Tables (Embedded RustyDB)
 
-```sql
-create table procedures (
-  id                      text primary key,
-  slug                    text not null unique,
-  source                  text not null check (source in ('builtin', 'user')),
-  status                  text not null check (status in
-                            ('created', 'uploaded', 'file_processing', 'analyzing',
-                             'drafted', 'published', 'rejected', 'failed')),
-  title                   text,
-  spec                    jsonb,              -- ProcedureSpec, once drafted
-  spec_version            integer not null default 0,
-  calibration             jsonb,              -- Calibration
-  reference_frames        jsonb,              -- { "start": url, "s1": url, ... }
-  clips                   jsonb,              -- { clip_key: url }
-  sample_videos           jsonb,              -- [{ label, url, has_mistake }]
-  expert_video_url        text,
-  expert_video_mime       text,
-  expert_video_seconds    numeric,
-  gemini_file_name        text,
-  analysis_interaction_id text,
-  rejected_reason         text,
-  error                   text,
-  attempts                integer not null default 0,
-  creator_ip_hash         text,
-  created_at              timestamptz not null default now(),
-  updated_at              timestamptz not null default now(),
-  published_at            timestamptz
-);
+Stored in `rustydb::Db` (`create_table_with_key`, sorted by column 0). RustyDB column types are `Bool`, `Int` (`i64`), `Float` (`f64`), and `Text`; structured JSON blobs and ISO-8601 UTC timestamps are stored in `Text`.
 
-create table sessions (
-  id                  text primary key,
-  procedure_id        text not null references procedures (id),
-  spec_version        integer not null,
-  mode                text not null check (mode in ('camera', 'sample')),
-  voice_kind          text not null check (voice_kind in ('live', 'duplex', 'clips')),
-  status              text not null check (status in
-                        ('active', 'completed', 'ended_early', 'timed_out')),
-  live_interaction_id text,
-  ip_hash             text,
-  started_at          timestamptz not null default now(),
-  ended_at            timestamptz,
-  duration_ms         integer
-);
-create index sessions_procedure_idx on sessions (procedure_id);
+1. **`procedures`** (key = `id: Text`):
+   - `id: Text`, `slug: Text`, `source: Text` (`builtin` | `user`), `status: Text` (`created` | `uploaded` | `file_processing` | `analyzing` | `drafted` | `published` | `rejected` | `failed`), `title: Text`, `spec: Text` (JSON `ProcedureSpec`), `spec_version: Int`, `calibration: Text` (JSON `Calibration`), `reference_frames: Text` (JSON), `clips: Text` (JSON), `sample_videos: Text` (JSON), `expert_video_url: Text`, `expert_video_mime: Text`, `expert_video_seconds: Float`, `gemini_file_name: Text`, `analysis_interaction_id: Text`, `rejected_reason: Text`, `error: Text`, `attempts: Int`, `creator_ip_hash: Text`, `created_at: Text`, `updated_at: Text`, `published_at: Text`.
+   - `slug` uniqueness is enforced transactionally in `watchback-db`.
 
-create table session_events (
-  id         bigserial primary key,
-  session_id text not null references sessions (id) on delete cascade,
-  seq        integer not null,
-  at_ms      integer not null,
-  type       text not null,
-  step_id    text,
-  payload    jsonb not null default '{}',
-  created_at timestamptz not null default now(),
-  unique (session_id, seq)
-);
+2. **`sessions`** (key = `id: Text`):
+   - `id: Text`, `procedure_id: Text`, `spec_version: Int`, `mode: Text` (`camera` | `sample`), `voice_kind: Text` (`live` | `duplex` | `clips`), `status: Text` (`active` | `completed` | `ended_early` | `timed_out`), `live_interaction_id: Text`, `ip_hash: Text`, `started_at: Text`, `ended_at: Text`, `duration_ms: Int`.
 
-create table usage_counters (
-  bucket       text not null,
-  window_start timestamptz not null,
-  count        integer not null default 0,
-  primary key (bucket, window_start)
-);
+3. **`session_events`** (key = `event_key: Text` = `"{session_id}:{seq:010}"`):
+   - `event_key: Text`, `session_id: Text`, `seq: Int`, `at_ms: Int`, `type: Text`, `step_id: Text`, `payload: Text` (JSON), `created_at: Text`.
+   - Encoding `{session_id}:{seq:010}` in column 0 enforces `(session_id, seq)` uniqueness natively and makes `list_events(session_id)` a sorted range scan in exact `seq` order.
 
-create table tts_cache (
-  text_hash  text primary key,
-  audio_url  text not null,
-  created_at timestamptz not null default now()
-);
-```
+4. **`usage_counters`** (key = `counter_key: Text` = `"{bucket}|{window_start}"`):
+   - `counter_key: Text`, `bucket: Text`, `window_start: Text`, `count: Int`.
+   - Atomic increments use `DbTransaction` with conflict retry.
+
+5. **`tts_cache`** (key = `text_hash: Text`):
+   - `text_hash: Text`, `audio_url: Text`, `created_at: Text`.
 
 Notes:
 
 - `spec_version` rises by one on every saved edit. A session stores the version it ran against.
-- There is no step-results table. The record is computed from `session_events` by the pure function `buildRecord(spec, events)`, so the event log is the only source.
-- `usage_counters.bucket` examples: `sessions:ip:<hash>`, `live_sessions:ip:<hash>`, `live_minutes:all`, `verify:all`, `teach:ip:<hash>`, `teach:all`. `window_start` is the start of the hour or the Pacific-time day the limit covers.
+- There is no step-results table. The record is computed from `session_events` by the pure function `build_record(spec, session, events)` in `watchback-core`, so the event log is the only source.
+- `usage_counters.bucket` examples: `sessions:ip:<hash>`, `live_sessions:ip:<hash>`, `live_minutes:all`, `verify:all`, `teach:ip:<hash>`, `teach:all`. `window_start` is the ISO-8601 start of the UTC hour or the Pacific-time day the limit covers.
 - `tts_cache.text_hash` is the SHA-256 of the voice name and the text.
-- Migrations are generated by Drizzle Kit from `src/lib/db/schema.ts`.
+- Tables are created idempotently on `WatchbackDb::open_or_create(path)` in `crates/watchback-db/src/lib.rs`.
 
 ## Stored JSON
 

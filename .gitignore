@@ -48,3 +48,8 @@ next-env.d.ts
 
 # raw hackathon footage (not committed)
 /footage/
+
+# rust build artifacts & local RustyDB directories
+/target/
+/data/
+*.db/
