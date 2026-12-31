@@ -166,7 +166,7 @@ Each spike is a script in `scripts/spikes/` plus a result file in `docs/spikes/`
 - Consumes: types from Task 2.
 - Produces: every constant in 02; `initial_state() -> EngineState`; `reduce(state, event, ctx) -> (EngineState, Vec<EngineEffect>)`; `threshold_for(ctx, step_id, mistake_id) -> f64`; `compute_threshold(p_pos, p_neg)`; `mistake_threshold(p_on_correct)`; `voice_event_for(kind, ctx, step_index, extra)` implementing the table in 03.
 
-- [ ] **Step 1: Write failing tests.** Use a three-step fixture spec with one mistake on step 2 and helper `verdict(overrides)`.
+- [x] **Step 1: Write failing tests.** Use a three-step fixture spec with one mistake on step 2 and helper `verdict(overrides)`.
   - `computeThreshold(0.9, 0.1)` gives threshold `0.6`, separation `0.8`, `weak: false`.
   - `computeThreshold(0.7, 0.5)` gives `weak: true`.
   - `computeThreshold(0.99, 0.95)` gives threshold `0.9`.
@@ -190,10 +190,10 @@ Each spike is a script in `scripts/spikes/` plus a result file in `docs/spikes/`
   - Passing the last step emits `say(finished)` and `finish` with reason `completed`.
   - `tick` at 480,001 ms logs the remaining steps as `skipped` and emits `finish` with reason `timed_out`.
   - `end_requested` emits `finish` with reason `ended_early`.
-- [ ] **Step 2:** Run `pnpm test tests/engine`. Expected: fail.
-- [ ] **Step 3:** Implement constants, thresholds and the reducer.
-- [ ] **Step 4:** Run the tests. Expected: pass.
-- [ ] **Step 5:** Commit.
+- [x] **Step 2:** Run `pnpm test tests/engine`. Expected: fail.
+- [x] **Step 3:** Implement constants, thresholds and the reducer.
+- [x] **Step 4:** Run the tests. Expected: pass.
+- [x] **Step 5:** Commit.
 
 ### Task 4: Database (`watchback-db` + RustyDB), queries and the record
 
