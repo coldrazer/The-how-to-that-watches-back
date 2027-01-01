@@ -1,0 +1,12 @@
+---
+name: web tests
+discover: pnpm exec vitest list --filesOnly
+run: pnpm exec vitest run --reporter=junit --outputFile="<< outputs.junit >>" --bail 0 << test.atoms >>
+outputs:
+  junit: test-results/web/junit.xml
+---
+name: rust tests
+discover: (find crates -path '*/tests/*.rs' -type f; grep -rl '#\[cfg(test)\]' crates/*/src 2>/dev/null || true) | sort -u
+run: python3 .circleci/run-rust-tests.py "<< outputs.junit >>" << test.atoms >>
+outputs:
+  junit: test-results/rust/junit.xml

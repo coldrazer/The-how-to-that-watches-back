@@ -1,0 +1,55 @@
+version: 2.1
+
+functions:
+  setup-node: github.com/circleci-functions/setup-node@v0.7.0
+  setup-rust: github.com/circleci-functions/setup-rust@v0.2.0
+
+jobs:
+  node:
+    docker:
+      - image: cimg/base:current
+    resource_class: medium.gen2
+    steps:
+      - checkout
+      - setup-node:
+          with:
+            node-version: "24.23"
+      - setup-node/install-packages
+      - run:
+          name: Build
+          command: pnpm build
+      - run:
+          name: Test
+          command: circleci testsuite run "web tests"
+      - store_test_results:
+          path: test-results/web
+      - run:
+          name: Typecheck
+          command: pnpm typecheck
+      - run:
+          name: Lint
+          command: pnpm lint
+
+  rust:
+    docker:
+      - image: cimg/base:current
+    resource_class: medium.gen2
+    steps:
+      - checkout
+      - setup-rust:
+          with:
+            toolchain: "1.100"
+      - run:
+          name: Build
+          command: cargo build --workspace --bins
+      - run:
+          name: Test
+          command: circleci testsuite run "rust tests"
+      - store_test_results:
+          path: test-results/rust
+
+workflows:
+  main:
+    jobs:
+      - node
+      - rust
